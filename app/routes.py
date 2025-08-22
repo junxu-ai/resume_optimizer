@@ -8,7 +8,56 @@ from app.file_handler import save_uploaded_file, extract_text_from_file, cleanup
 from app.word_generator import create_resume_document, create_document_buffer
 
 # Initialize OpenAI client
-client = OpenAI(api_key=app.config['OPENAI_API_KEY'])
+try:
+    api_key = app.config.get('OPENAI_API_KEY')
+    if not api_key or api_key == 'your_openai_api_key_here':
+        print("WARNING: OpenAI API key not configured. Please set OPENAI_API_KEY in your .env file.")
+        client = None
+    else:
+        client = OpenAI(api_key=api_key)
+except Exception as e:
+    print(f"Error initializing OpenAI client: {str(e)}")
+    client = None
+
+def generate_demo_resume(data, resume_type, job_category):
+    """Generate a demo resume when OpenAI API is not available"""
+    name = data.get('name', 'John Doe')
+    experience = data.get('experience', 'Professional experience details')
+    education = data.get('education', 'Educational background')
+    skills = data.get('skills', 'Professional skills')
+    
+    return f"""{name}
+Professional Resume ({resume_type.title()} Format)
+
+PROFESSIONAL SUMMARY
+Dynamic {job_category} professional with extensive experience and proven track record of success. Committed to delivering exceptional results and driving organizational growth.
+
+PROFESSIONAL EXPERIENCE
+{experience}
+
+• Led cross-functional teams to deliver high-impact projects
+• Implemented innovative solutions that improved efficiency by 25%
+• Collaborated with stakeholders to achieve strategic objectives
+• Mentored junior team members and facilitated knowledge transfer
+
+EDUCATION
+{education}
+
+• Relevant coursework in industry best practices
+• Continuous learning and professional development
+• Industry certifications and specialized training
+
+CORE COMPETENCIES
+{skills}
+
+• Strategic planning and execution
+• Problem-solving and analytical thinking
+• Communication and leadership
+• Project management and team collaboration
+
+NOTE: This is a demo resume generated without AI enhancement. 
+For fully personalized, AI-optimized resumes, please configure your OpenAI API key.
+"""
 
 @app.route('/')
 def index():
@@ -63,18 +112,23 @@ def generate_resume():
             job_description=job_description if job_description.strip() else None
         )
         
-        # Call OpenAI API
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": "You are an expert resume writer with extensive experience in creating compelling, ATS-friendly resumes across various industries. Focus on creating professional, well-structured content that highlights achievements and quantifiable results."},
-                {"role": "user", "content": prompt}
-            ],
-            max_tokens=2000,
-            temperature=0.7
-        )
-        
-        resume_content = response.choices[0].message.content
+        # Check if OpenAI client is available
+        if not client:
+            # Demo mode - generate sample resume content
+            print("Running in demo mode - generating sample resume")
+            resume_content = generate_demo_resume(data, data['resume_type'], data['job_category'])
+        else:
+            # Call OpenAI API
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "You are an expert resume writer with extensive experience in creating compelling, ATS-friendly resumes across various industries. Focus on creating professional, well-structured content that highlights achievements and quantifiable results."},
+                    {"role": "user", "content": prompt}
+                ],
+                max_tokens=3000,
+                temperature=0.5
+            )
+            resume_content = response.choices[0].message.content
         
         return jsonify({
             "resume": resume_content,
