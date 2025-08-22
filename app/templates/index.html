@@ -1,0 +1,386 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container">
+    <h1 class="title">AI Resume Generator Pro</h1>
+    <p class="subtitle">Create professional, tailored resumes with AI assistance</p>
+    
+    <div class="form-container">
+        <form id="resume-form" enctype="multipart/form-data">
+            <!-- Personal Information Section -->
+            <div class="section">
+                <h3 class="section-header">Personal Information</h3>
+                <div class="input-group">
+                    <label for="name">Full Name *</label>
+                    <input type="text" id="name" name="name" required placeholder="John Doe">
+                </div>
+            </div>
+            
+            <!-- Resume Configuration Section -->
+            <div class="section">
+                <h3 class="section-header">Resume Configuration</h3>
+                <div class="input-row">
+                    <div class="input-group half-width">
+                        <label for="resume_type">Resume Type *</label>
+                        <select id="resume_type" name="resume_type" required>
+                            <option value="">Select Resume Type</option>
+                            {% for key, value in resume_types.items() %}
+                            <option value="{{ key }}" title="{{ value.description }}">{{ value.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <small class="help-text" id="resume-type-help">Choose the format that best suits your career situation</small>
+                    </div>
+                    
+                    <div class="input-group half-width">
+                        <label for="job_category">Job Category *</label>
+                        <select id="job_category" name="job_category" required>
+                            <option value="">Select Job Category</option>
+                            {% for key, value in job_categories.items() %}
+                            <option value="{{ key }}">{{ value.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <small class="help-text">Select your target industry</small>
+                    </div>
+                </div>
+                
+                <div class="input-group" id="job-subcategory-group" style="display: none;">
+                    <label for="job_subcategory">Specific Job Type</label>
+                    <select id="job_subcategory" name="job_subcategory">
+                        <option value="">Select Specific Job Type</option>
+                    </select>
+                    <small class="help-text">Optional: Choose a specific role for better targeting</small>
+                </div>
+            </div>
+            
+            <!-- Job Description Section -->
+            <div class="section">
+                <h3 class="section-header">Job Description (Optional)</h3>
+                <div class="input-group">
+                    <label>Upload Job Description</label>
+                    <div class="file-upload-area" id="file-upload-area">
+                        <div class="file-upload-icon">📄</div>
+                        <p>Drag & drop a job description file here, or <span class="browse-link">browse</span></p>
+                        <input type="file" id="job_description_file" name="job_description_file" accept=".txt,.pdf,.doc,.docx" style="display: none;">
+                        <small class="file-info">Supported formats: TXT, PDF, DOC, DOCX (Max 5MB)</small>
+                    </div>
+                    <div id="file-status" class="file-status" style="display: none;"></div>
+                </div>
+                
+                <div class="input-group">
+                    <label for="job_description">Or Paste Job Description</label>
+                    <textarea id="job_description" name="job_description" placeholder="Paste the job description here to tailor your resume to specific requirements..."></textarea>
+                    <small class="help-text">AI will analyze this to better match your resume to the job requirements</small>
+                </div>
+            </div>
+            
+            <!-- Professional Information Section -->
+            <div class="section">
+                <h3 class="section-header">Professional Information</h3>
+                <div class="input-group">
+                    <label for="experience">Professional Experience *</label>
+                    <textarea id="experience" name="experience" required placeholder="Enter your work experience, including:
+• Company names and positions held
+• Key responsibilities and achievements
+• Quantifiable results and impact
+• Technologies and tools used
+• Duration of employment"></textarea>
+                </div>
+                
+                <div class="input-group">
+                    <label for="education">Education *</label>
+                    <textarea id="education" name="education" required placeholder="List your educational background:
+• Degrees and institutions
+• Graduation dates
+• Relevant coursework
+• Academic achievements
+• Certifications"></textarea>
+                </div>
+                
+                <div class="input-group">
+                    <label for="skills">Skills *</label>
+                    <textarea id="skills" name="skills" required placeholder="List your relevant skills:
+• Technical skills and programming languages
+• Software and tools
+• Soft skills and competencies
+• Industry-specific knowledge
+• Languages spoken"></textarea>
+                </div>
+            </div>
+            
+            <button type="submit" class="generate-btn">
+                <span id="button-text">Generate AI Resume</span>
+                <div id="loading-spinner" class="spinner" style="display: none;"></div>
+            </button>
+        </form>
+    </div>
+    
+    <div id="resume-output" class="resume-container" style="display: none;">
+        <div class="resume-header">
+            <h2 class="section-title">Your AI-Generated Resume</h2>
+            <div class="resume-actions">
+                <button onclick="downloadWord()" class="download-btn word-btn">
+                    📄 Download Word
+                </button>
+                <button onclick="copyToClipboard()" class="download-btn copy-btn">
+                    📋 Copy Text
+                </button>
+            </div>
+        </div>
+        <div id="resume-content" class="resume-content"></div>
+        <div class="resume-footer">
+            <button onclick="generateNewResume()" class="secondary-btn">
+                🔄 Generate New Resume
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+// Global variables
+let currentResumeContent = '';
+let currentApplicantName = '';
+
+// Initialize form functionality
+document.addEventListener('DOMContentLoaded', function() {
+    initializeFormHandlers();
+    initializeFileUpload();
+});
+
+function initializeFormHandlers() {
+    // Resume type change handler
+    document.getElementById('resume_type').addEventListener('change', function() {
+        updateResumeTypeHelp(this.value);
+    });
+    
+    // Job category change handler
+    document.getElementById('job_category').addEventListener('change', function() {
+        loadJobSubcategories(this.value);
+    });
+    
+    // Form submission handler
+    document.getElementById('resume-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        generateResume();
+    });
+}
+
+function initializeFileUpload() {
+    const fileUploadArea = document.getElementById('file-upload-area');
+    const fileInput = document.getElementById('job_description_file');
+    const browseLink = document.querySelector('.browse-link');
+    
+    // Click to browse
+    browseLink.addEventListener('click', () => fileInput.click());
+    fileUploadArea.addEventListener('click', () => fileInput.click());
+    
+    // Drag and drop
+    fileUploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        fileUploadArea.classList.add('drag-over');
+    });
+    
+    fileUploadArea.addEventListener('dragleave', () => {
+        fileUploadArea.classList.remove('drag-over');
+    });
+    
+    fileUploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        fileUploadArea.classList.remove('drag-over');
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            fileInput.files = files;
+            handleFileSelection(files[0]);
+        }
+    });
+    
+    // File input change
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+            handleFileSelection(e.target.files[0]);
+        }
+    });
+}
+
+function handleFileSelection(file) {
+    const fileStatus = document.getElementById('file-status');
+    const maxSize = 5 * 1024 * 1024; // 5MB
+    
+    if (file.size > maxSize) {
+        fileStatus.innerHTML = '❌ File too large. Maximum size is 5MB.';
+        fileStatus.className = 'file-status error';
+        fileStatus.style.display = 'block';
+        document.getElementById('job_description_file').value = '';
+        return;
+    }
+    
+    fileStatus.innerHTML = `✅ File selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+    fileStatus.className = 'file-status success';
+    fileStatus.style.display = 'block';
+}
+
+function updateResumeTypeHelp(resumeType) {
+    const helpText = document.getElementById('resume-type-help');
+    const resumeTypes = {
+        'chronological': 'Best for: Traditional career progression with consistent work history',
+        'functional': 'Best for: Career changers or those with employment gaps',
+        'combination': 'Best for: Experienced professionals with diverse skills',
+        'targeted': 'Best for: Applying to specific positions with detailed requirements'
+    };
+    
+    helpText.textContent = resumeTypes[resumeType] || 'Choose the format that best suits your career situation';
+}
+
+async function loadJobSubcategories(category) {
+    const subcategoryGroup = document.getElementById('job-subcategory-group');
+    const subcategorySelect = document.getElementById('job_subcategory');
+    
+    if (!category) {
+        subcategoryGroup.style.display = 'none';
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/job-subcategories/${category}`);
+        const data = await response.json();
+        
+        subcategorySelect.innerHTML = '<option value="">Select Specific Job Type</option>';
+        data.subcategories.forEach(subcategory => {
+            const option = document.createElement('option');
+            option.value = subcategory;
+            option.textContent = subcategory;
+            subcategorySelect.appendChild(option);
+        });
+        
+        subcategoryGroup.style.display = 'block';
+    } catch (error) {
+        console.error('Error loading subcategories:', error);
+    }
+}
+
+async function generateResume() {
+    const form = document.getElementById('resume-form');
+    const buttonText = document.getElementById('button-text');
+    const spinner = document.getElementById('loading-spinner');
+    const submitBtn = document.querySelector('.generate-btn');
+    
+    // Validate required fields
+    const requiredFields = ['name', 'experience', 'education', 'skills', 'resume_type', 'job_category'];
+    for (const fieldName of requiredFields) {
+        const field = document.getElementById(fieldName);
+        if (!field.value.trim()) {
+            alert(`Please fill in the ${fieldName.replace('_', ' ')} field`);
+            field.focus();
+            return;
+        }
+    }
+    
+    // Show loading state
+    buttonText.style.display = 'none';
+    spinner.style.display = 'inline-block';
+    submitBtn.disabled = true;
+    
+    try {
+        const formData = new FormData(form);
+        
+        const response = await fetch('/generate_resume', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (response.ok && result.resume) {
+            currentResumeContent = result.resume;
+            currentApplicantName = formData.get('name');
+            
+            document.getElementById('resume-content').innerHTML = formatResumeContent(result.resume);
+            document.getElementById('resume-output').style.display = 'block';
+            document.getElementById('resume-output').scrollIntoView({ behavior: 'smooth' });
+        } else {
+            alert(`Error: ${result.error || 'Failed to generate resume'}`);
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Error generating resume. Please try again.');
+    } finally {
+        // Reset button state
+        buttonText.style.display = 'inline';
+        spinner.style.display = 'none';
+        submitBtn.disabled = false;
+    }
+}
+
+function formatResumeContent(content) {
+    // Basic formatting for display
+    return content
+        .replace(/\n\n/g, '</p><p>')
+        .replace(/\n/g, '<br>')
+        .replace(/^/, '<p>')
+        .replace(/$/, '</p>');
+}
+
+async function downloadWord() {
+    if (!currentResumeContent) {
+        alert('No resume content to download');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/download_word', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                resume_content: currentResumeContent,
+                applicant_name: currentApplicantName
+            })
+        });
+        
+        if (response.ok) {
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${currentApplicantName.replace(' ', '_')}_Resume.docx`;
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        } else {
+            const error = await response.json();
+            alert(`Error downloading Word document: ${error.error}`);
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Error downloading Word document');
+    }
+}
+
+function copyToClipboard() {
+    if (!currentResumeContent) {
+        alert('No resume content to copy');
+        return;
+    }
+    
+    navigator.clipboard.writeText(currentResumeContent).then(() => {
+        const copyBtn = document.querySelector('.copy-btn');
+        const originalText = copyBtn.innerHTML;
+        copyBtn.innerHTML = '✅ Copied!';
+        setTimeout(() => {
+            copyBtn.innerHTML = originalText;
+        }, 2000);
+    }).catch(err => {
+        console.error('Error copying to clipboard:', err);
+        alert('Error copying to clipboard');
+    });
+}
+
+function generateNewResume() {
+    document.getElementById('resume-output').style.display = 'none';
+    document.querySelector('.container').scrollIntoView({ behavior: 'smooth' });
+    currentResumeContent = '';
+    currentApplicantName = '';
+}
+</script>
+{% endblock %} 
